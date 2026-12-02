@@ -4,6 +4,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = ROOT / "data" / "raw"
 INTERIM_DIR = ROOT / "data" / "interim"
 OUTPUT_DIR = ROOT / "outputs"
+CV_DIR = OUTPUT_DIR / "cv"
 REPORT_DIR = ROOT / "reports"
 FIGURE_DIR = REPORT_DIR / "figures"
 

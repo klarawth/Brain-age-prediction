@@ -1,6 +1,6 @@
 import pandas as pd
 
-from brain_age.config import INTERIM_DIR, RAW_DIR
+from brain_age.config import CV_DIR, INTERIM_DIR, RAW_DIR
 from brain_age.preprocessing import build_imputer
 
 
@@ -44,3 +44,14 @@ def save_submission(ids, predictions, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     submission = pd.DataFrame({"id": ids.astype(int), "y": predictions})
     submission.to_csv(path, index=False)
+
+
+def save_cv_predictions(model_key, ids, y_true, y_pred, folds):
+    CV_DIR.mkdir(parents=True, exist_ok=True)
+    df = pd.DataFrame({"id": ids, "fold": folds, "y_true": y_true, "y_pred": y_pred})
+    df.to_csv(CV_DIR / f"{model_key}.csv", index=False)
+
+
+def load_cv_predictions():
+    """Out of fold predictions of every model that has been cross validated so far."""
+    return {path.stem: pd.read_csv(path) for path in sorted(CV_DIR.glob("*.csv"))}

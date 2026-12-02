@@ -26,3 +26,53 @@ The data was modified on purpose in three ways.
 * **Irrelevant features.** Artificial features were added that carry no information about age.
 
 The data comes from the Kaggle competition of the Advanced Machine Learning course at ETH Zurich (autumn 2025). The files belong in `data/raw/`. The original task description is in [`docs/task_description.pdf`](docs/task_description.pdf).
+
+## Approach
+
+The pipeline has four stages. Each stage answers one of the problems in the data.
+
+### 1. Missing values
+
+Missing entries are filled with an iterative imputer. It predicts each feature from all other features with a small Extra Trees model. This repeats for ten rounds so that the filled values can improve each other. The imputer only sees the training features and never the age.
+
+Mean, median and k nearest neighbour imputation serve as simpler baselines for comparison.
+
+### 2. Feature selection
+
+Five steps reduce the 832 features to a compact set.
+
+| Step | Method | Purpose |
+|---|---|---|
+| Scaling | Robust scaler (median and interquartile range) | Puts all features on one scale without letting outliers distort it |
+| Variance filter | Drops features with variance below 0.01 | Removes features that are almost constant |
+| Correlation filter | Drops features with a correlation above 0.95 to another feature | Removes redundant features |
+| Univariate selection | Keeps the 200 features with the highest F statistic for age | Removes irrelevant features |
+| PCA | Appends the first 20 principal components | Adds compact summaries of the shared structure |
+
+The model receives 220 features in the end.
+
+### 3. Outlier handling
+
+A quick gradient boosting model predicts the age of every training subject. Each prediction comes from a model that did not see this subject. The gap between true and predicted age is turned into a robust z score with the median absolute deviation. Subjects with a z score above 3 are flagged as outliers.
+
+Outliers are not removed. Every subject gets the weight 1 / (1 + z²) instead. Clear outliers therefore have almost no influence on the model while borderline cases still count.
+
+### 4. Models
+
+| Model | Type |
+|---|---|
+| Ridge regression | Linear baseline |
+| Random Forest | Bagged decision trees |
+| Extra Trees | Randomised decision trees |
+| Gradient Boosting | Boosted decision trees |
+| Hist Gradient Boosting | Boosted trees on binned features |
+| XGBoost | Boosted trees, tuned with Optuna |
+| LightGBM | Boosted trees, tuned with Optuna |
+| CatBoost | Boosted trees, tuned with Optuna |
+| **Stacking ensemble** | **All tree models combined by a ridge meta model** |
+
+The stacking ensemble is the final model. Each tree model predicts the age. A ridge regression then learns how much to trust each of them.
+
+### Evaluation
+
+All models are compared with 5 fold cross validation and the R² score. Feature selection and outlier weighting are fitted inside each fold. The held out fold therefore never influences which features are chosen or how subjects are weighted.

@@ -1,0 +1,10 @@
+,label,r2_mean,r2_std,r2,mae,rmse,r2_inliers
+stack,Stacking Ensemble,0.5169,0.026,0.5189,4.8608,6.7401,0.6478
+xgb,XGBoost,0.5163,0.0346,0.519,4.9697,6.7393,
+gb,Gradient Boosting,0.509,0.0537,0.5097,4.9712,6.8038,
+lgbm,LightGBM,0.5044,0.0274,0.5071,4.9704,6.8221,
+catboost,CatBoost,0.4978,0.0315,0.4998,5.0602,6.872,
+hgb,Hist Gradient Boosting,0.4911,0.0227,0.4933,5.0585,6.9169,
+et,Extra Trees,0.489,0.0222,0.4913,5.0973,6.9304,
+rf,Random Forest,0.4734,0.0322,0.476,5.2561,7.0339,
+ridge,Ridge,0.3678,0.0877,0.3727,5.4071,7.6958,

@@ -74,7 +74,7 @@ def plot_model_comparison(results, path):
     plt.close(fig)
 
 
-def plot_predicted_vs_true(y_true, y_pred, outlier_mask, path):
+def plot_predicted_vs_true(y_true, y_pred, outlier_mask, model_label, path):
     y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
     fig, ax = plt.subplots(figsize=(6.2, 6))
 
@@ -93,7 +93,7 @@ def plot_predicted_vs_true(y_true, y_pred, outlier_mask, path):
     ax.set_aspect("equal")
     ax.set_xlabel("True age")
     ax.set_ylabel("Predicted age (out of fold)")
-    ax.set_title("Stacking ensemble predictions", pad=18)
+    ax.set_title(f"{model_label} predictions", pad=18)
     _subtitle(ax, "Each point is predicted by a model that never saw it.")
     ax.legend(loc="upper left")
     fig.savefig(path)
@@ -134,7 +134,7 @@ def plot_error_by_age(y_true, y_pred, path, bin_width=5):
     plt.close(fig)
 
 
-def plot_imputation_comparison(results, path):
+def plot_imputation_comparison(results, model_label, path):
     results = results.sort_values("r2_mean")
     fig, ax = plt.subplots(figsize=(7, 3.2))
     y_pos = np.arange(len(results))
@@ -151,7 +151,7 @@ def plot_imputation_comparison(results, path):
     ax.set_xlabel("R² on held out folds")
     ax.grid(axis="y", visible=False)
     ax.set_title("Imputation strategies", pad=18)
-    _subtitle(ax, "Same pipeline and model. Only the imputation changes. Whiskers show one fold std.")
+    _subtitle(ax, f"{model_label} with the same pipeline. Only the imputation changes. Whiskers show one fold std.")
     fig.savefig(path)
     plt.close(fig)
 

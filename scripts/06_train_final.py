@@ -1,4 +1,4 @@
-"""Fits the final stacking pipeline on all training data and writes the test predictions."""
+"""Step 6. Fits the stacking pipeline on all training data and writes the test predictions."""
 
 from brain_age.config import IMPUTATION, OUTPUT_DIR
 from brain_age.data import load_imputed, load_train, save_submission
@@ -13,7 +13,7 @@ def main():
     pipeline.fit(X_train.to_numpy(), y_train.to_numpy())
 
     n_outliers = int(pipeline.named_steps["model"].outlier_mask_.sum())
-    print(f"Flagged {n_outliers} of {len(y_train)} training subjects as label outliers")
+    print(f"Flagged {n_outliers} of {len(y_train)} training subjects as outliers")
 
     predictions = pipeline.predict(X_test.to_numpy())
     path = OUTPUT_DIR / "submission.csv"
