@@ -45,7 +45,25 @@ def set_style():
 
 
 def _subtitle(ax, text):
-    ax.text(0, 1.01, text, transform=ax.transAxes, color=TEXT_SECONDARY, fontsize=9, va="bottom")
+    """Adds a line to the caption that _save writes below the figure."""
+    fig = ax.figure if hasattr(ax, "figure") else ax
+    fig._captions = getattr(fig, "_captions", []) + [text]
+
+
+def _save(fig, path):
+    """Saves the figure with its caption below the plot, in italics as in a paper."""
+    captions = getattr(fig, "_captions", [])
+    if captions:
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        boxes = [ax.get_tightbbox(renderer) for ax in fig.axes if ax.get_visible()]
+        boxes += [legend.get_window_extent(renderer) for legend in fig.legends]
+        left = min(b.x0 for b in boxes)
+        bottom = min(b.y0 for b in boxes) - 10 * fig.dpi / 72
+        x, y = fig.transFigure.inverted().transform((left, bottom))
+        fig.text(x, y, "\n".join(captions), ha="left", va="top", fontsize=9, style="italic",
+                 color=TEXT_SECONDARY, linespacing=1.5)
+    fig.savefig(path)
 
 
 def _legend_below(ax):
@@ -88,11 +106,11 @@ def plot_model_comparison(results, n_outliers, n_subjects, path):
     ax.set_xlim(0, min(1.0, right_edge + 0.12))
     ax.set_xlabel("R² on held out folds")
     ax.grid(axis="y", visible=False)
-    ax.set_title("Model comparison", pad=30)
+    ax.set_title("Model comparison", pad=8)
     _subtitle(ax, "Mean of 5 fold CV, dots show the single folds. Dark bars: all subjects, the main score.\n"
                   "Light bars: without the label outliers, to show how much of the error they cause.")
     _legend_below(ax)
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -115,10 +133,10 @@ def plot_predicted_vs_true(y_true, y_pred, outlier_mask, model_label, path):
     ax.set_aspect("equal")
     ax.set_xlabel("True age")
     ax.set_ylabel("Predicted age (out of fold)")
-    ax.set_title(f"{model_label} predictions", pad=30)
+    ax.set_title(f"{model_label} predictions", pad=8)
     _subtitle(ax, "Each point is predicted by a model that never saw it.\nOrange points are the flagged label outliers.")
     ax.legend(loc="upper left")
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -136,15 +154,15 @@ def plot_error_by_age(y_true, y_pred, path, bin_width=5):
 
     ax_mae.bar(x, stats["mae"], width=0.7, color=BLUE, edgecolor="white", linewidth=2)
     ax_mae.set_ylabel("Mean absolute error (years)")
-    ax_mae.set_title("Error by age group", pad=18)
-    _subtitle(ax_mae, "All subjects. Age groups with at least 5 subjects.")
+    ax_mae.set_title("Error by age group", pad=8)
+    _subtitle(ax_mae, "All subjects, age groups with at least 5 subjects.")
 
     bias_colors = [RED if b > 0 else BLUE for b in stats["bias"]]
     ax_bias.bar(x, stats["bias"], width=0.7, color=bias_colors, edgecolor="white", linewidth=2)
     ax_bias.axhline(0, color=TEXT_SECONDARY, linewidth=1)
     ax_bias.set_ylabel("Mean signed error (years)")
-    ax_bias.set_title("Bias by age group", pad=18)
-    _subtitle(ax_bias, "Above zero means the model predicts too old.")
+    ax_bias.set_title("Bias by age group", pad=8)
+    _subtitle(ax_bias, "Right: above zero means the model predicts too old.")
 
     for ax in (ax_mae, ax_bias):
         ax.set_xticks(x, labels, rotation=45, ha="right")
@@ -152,7 +170,7 @@ def plot_error_by_age(y_true, y_pred, path, bin_width=5):
         ax.grid(axis="x", visible=False)
 
     fig.tight_layout()
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -177,11 +195,11 @@ def plot_imputation_comparison(results, model_label, path):
     ax.set_xlim(0, min(1.0, (results["r2_clean_mean"] + results["r2_clean_std"]).max() + 0.12))
     ax.set_xlabel("R² on held out folds")
     ax.grid(axis="y", visible=False)
-    ax.set_title("Imputation strategies", pad=30)
+    ax.set_title("Imputation strategies", pad=8)
     _subtitle(ax, f"{model_label} with the same pipeline. Only the imputation changes.\n"
                   "Mean of 5 fold CV, whiskers show one fold std.")
     _legend_below(ax)
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -201,10 +219,10 @@ def plot_feature_funnel(shared_steps, per_model, path):
     ax.set_xlim(0, max(counts) * 1.12)
     ax.set_xlabel("Number of features")
     ax.grid(axis="y", visible=False)
-    ax.set_title("Feature selection", pad=30)
+    ax.set_title("Feature selection", pad=8)
     _subtitle(ax, "Dark bars: features left after each shared filter. Light bars: features each model selects.\n"
                   "PCA components come on top. Fitted on the full training set.")
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -246,15 +264,13 @@ PARAM_LABELS = {
 }
 
 
-def _figure_header(fig, title, subtitle=None):
-    """Title and subtitle at a fixed distance from the top edge, whatever the figure height."""
+def _figure_header(fig, title, caption=None):
+    """Title at a fixed distance from the top edge. The caption goes below the figure."""
     height = fig.get_figheight()
     fig.text(0.01, 1 - 0.22 / height, title, fontweight="bold", fontsize=12, ha="left", va="top", color=TEXT)
-    top = 1 - 0.5 / height
-    if subtitle:
-        fig.text(0.01, top, subtitle, fontsize=9, ha="left", va="top", color=TEXT_SECONDARY)
-        top = 1 - 0.8 / height
-    return top
+    if caption:
+        _subtitle(fig, caption)
+    return 1 - 0.5 / height
 
 
 def _grid(n_panels, ncols=3, width=11.5, height=3.1):
@@ -296,15 +312,14 @@ def plot_tuning_history(trials, path):
             ax.scatter(default["number"], default["value"], s=40, color=ORANGE, edgecolor="white", linewidths=0.8,
                        zorder=4, label="Default settings")
         _y_limits(ax, done["value"])
-        ax.set_title(STAGE_LABELS[key], fontsize=10, pad=16)
-        _subtitle(ax, f"{len(done)} finished, {n_pruned} stopped early")
+        ax.set_title(f"{STAGE_LABELS[key]}\n{len(done)} finished, {n_pruned} stopped early", fontsize=10, pad=6)
         ax.set_xlabel("Trial")
         ax.set_ylabel("R², all subjects")
     handles, labels = axes[0].get_legend_handles_labels()
     top = _figure_header(fig, "Tuning progress", "Each grey dot is one finished trial. Trials stopped early are not shown.")
     fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.01, 0.0), ncol=3, fontsize=9)
     fig.tight_layout(rect=(0, 0.06, 1, top))
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -334,11 +349,11 @@ def plot_tuning_summary(trials, path):
     ax.set_xlim(0, min(1.0, max(tuned) + 0.15))
     ax.set_xlabel("R² on all subjects, mean of 5 tuning folds")
     ax.grid(axis="y", visible=False)
-    ax.set_title("Effect of tuning", pad=30)
+    ax.set_title("Effect of tuning", pad=8)
     _subtitle(ax, "Scored on the tuning folds, so the tuned values are slightly optimistic.\n"
                   "Step 4 scores the final settings on a different fold split.")
     _legend_below(ax)
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -368,7 +383,7 @@ def plot_tuning_n_features(trials, path):
     top = _figure_header(fig, "How many features each model needs",
                          "Each point is one tuning trial. Ridge and Lasso try every value, the others a guided sample.")
     fig.tight_layout(rect=(0, 0, 1, top))
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -398,7 +413,7 @@ def plot_tuning_capping(trials, path):
     top = _figure_header(fig, "Capping extreme feature values",
                          "Best score per cap over all numbers of features. Grey: no capping.")
     fig.tight_layout(rect=(0, 0, 1, top))
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -437,7 +452,7 @@ def plot_tuning_shared(trials, path):
     top = _figure_header(fig, "Shared settings",
                          "Each dot is one trial with LightGBM. Black lines show the mean, the orange dot the best trial.")
     fig.tight_layout(rect=(0, 0, 1, top))
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -464,7 +479,7 @@ def plot_param_importance(importance, path):
     top = _figure_header(fig, "Which settings matter",
                          "Share of the differences between trials that each setting explains (Optuna's fANOVA importance).")
     fig.tight_layout(rect=(0, 0, 1, top))
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)
 
 
@@ -480,8 +495,8 @@ def plot_ensemble_weights(weights, path):
     ax.set_xlim(0, max(1.0, weights["weight"].max() + 0.12))
     ax.set_xlabel("Weight in the ensemble")
     ax.grid(axis="y", visible=False)
-    ax.set_title("Ensemble weights", pad=30)
+    ax.set_title("Ensemble weights", pad=8)
     _subtitle(ax, "Weights of the final ridge model that combines the predictions. Only positive weights are allowed.\n"
                   "Mean over the imputed datasets.")
-    fig.savefig(path)
+    _save(fig, path)
     plt.close(fig)

@@ -6,6 +6,23 @@ The brain changes as we age. Grey matter volume shrinks and the cortex gets thin
 
 This project predicts the age of a person from features of a brain MRI scan. The model has to deal with imperfect data. It fills in missing values, detects outliers in the training labels and separates useful features from irrelevant ones before it fits the regression. Performance is measured with the coefficient of determination R².
 
+### The score: coefficient of determination R²
+
+R² compares the squared errors of the model with the squared errors of the simplest possible guess, which is to predict the mean age for everybody.
+
+$$
+R^2 = 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}
+$$
+
+Here $y_i$ is the true age of subject $i$, $\hat{y}_i$ the predicted age and $\bar{y}$ the mean age.
+
+* **Range:** from minus infinity up to 1.
+* **R² = 1:** every age is predicted exactly.
+* **R² = 0:** the model is no better than always predicting the mean age (about 70 years here).
+* **R² below 0:** the model is worse than that.
+
+R² can be read as the share of the differences in age between people that the model explains. An R² of 0.57 means the squared errors of the model are 43 % of the squared errors of the mean guess. Because the errors are squared, a few very large errors lower R² a lot. This matters for the label outliers described below.
+
 ## Data
 
 The features come from 3D brain MRI scans. A full scan has about 200 x 200 x 200 voxels. The images were processed with FreeSurfer into 832 anatomical features per subject. Examples are cortex volume, hemisphere surface area and white and grey matter volume.
@@ -21,11 +38,13 @@ Training ages range from 42 to 97 years with a median of 70.
 
 The data was modified on purpose in three ways.
 
-* **Missing values.** About 7.6 % of all entries are empty.
-* **Outliers.** Some subjects in the training set are outliers.
-* **Irrelevant features.** Artificial features were added that carry no information about age.
+* **Missing values:** about 7.6 % of all entries are empty.
+* **Outliers:** some subjects in the training set are outliers.
+* **Irrelevant features:** artificial features were added that carry no information about age.
 
-The data comes from the Kaggle competition of the Advanced Machine Learning course at ETH Zurich (autumn 2025). The files belong in `data/raw/`. The original task description is in [`docs/task_description.pdf`](docs/task_description.pdf).
+In this project the outliers are called **label outliers**. The label is the value the model has to predict, here the age. A label outlier is a subject whose recorded age does not fit their brain at all, for example a 93 year old whose brain features look like those of a typical 53 year old. The brain features themselves do not stand out, only the age attached to them is implausible. No model can predict such ages, because nothing in the features points to them.
+
+The data comes from the Kaggle competition of the Advanced Machine Learning course at ETH Zurich (autumn 2025). The files belong in `data/raw/`. The task description is in [`docs/task_description.pdf`](docs/task_description.pdf).
 
 ## Approach
 
@@ -43,7 +62,7 @@ Step 2 compares five strategies with the same pipeline and a fixed reference mod
 | Iterative (Extra Trees) | Predicted from the other features with small tree models, ten rounds, one filled dataset |
 | MICE | Multivariate imputation by chained equations ([Azur et al., 2011](https://doi.org/10.1002/mpr.329)), see below |
 
-MICE follows the same round based idea as the iterative imputer, with two differences. Each feature is predicted with a linear model (Bayesian ridge) from its 100 most correlated features. And the filled value is drawn from the uncertainty of that prediction instead of taking the single best guess. Five runs with different seeds therefore give five slightly different datasets. The model is trained on each of them and the five predictions are averaged. The spread between the datasets reflects how uncertain the filled values are. Features are standardised before imputation, and filled values are kept inside the observed range of each feature.
+MICE follows the same round based idea as the iterative imputer, with two differences. First, each feature is predicted with a linear model (Bayesian ridge) from its 100 most correlated features. Second, MICE does not fill in the single most likely value. The linear model also knows how far off its predictions typically are. MICE adds a random deviation of that typical size to each filled value. If the model predicts 5.0 for a missing value and is usually off by about 0.3, the filled value might be 4.8 in one run and 5.3 in the next. The filled values therefore vary as much as real measurements would, instead of all sitting exactly on the prediction. Five runs with different random seeds give five slightly different datasets. The model is trained on each of them and the five predictions are averaged. The spread between the datasets reflects how uncertain the filled values are. Features are standardised before imputation, and filled values are kept inside the observed range of each feature.
 
 | Strategy | R² | R² without label outliers (comparison only) |
 |---|---|---|
@@ -66,20 +85,26 @@ Every model runs through the same filters and then picks its own number of featu
 | Scaling | Robust scaler (median and interquartile range) | Puts all features on one scale. Extreme values do not distort the scale, but they stay extreme. |
 | Variance filter | Drops features with variance below 0.01 | Removes features that are almost constant |
 | Correlation filter | Drops features that correlate above a threshold with another feature (tuned) | Removes redundant features |
-| Univariate selection | Keeps the features with the highest F statistic for age, a separate number per model (tuned) | Removes irrelevant features |
+| Univariate selection | Tests each feature on its own against age and keeps the strongest ones, a separate number per model (tuned) | Removes irrelevant features |
 | PCA | Appends the leading principal components (number tuned, zero allowed) | Adds compact summaries of the shared structure |
 | Standardisation | Mean 0 and variance 1 | Needed by the kernel and linear models, ignored by the trees |
 | Capping (Ridge and Lasso only) | Caps every feature at a number of standard deviations (tuned, including no capping) | Keeps single extreme values from dominating a linear prediction |
 
+**Univariate selection:** univariate means one variable at a time. Every feature is tested on its own for how strongly it is related to age, with an F test. The F test measures how well a straight line through this one feature predicts age, compared with no line at all. The features with the highest F values are kept. The test is fast and easily removes artificial features that carry no information about age. It does not see how features work together, which the models handle afterwards.
+
 Models can differ in how many features they handle well, so each model tunes its own number instead of sharing one. In the end all five chose about 200 features (see tuning).
 
-Capping is only used for the linear models. A first tuning run showed Ridge and Lasso far behind the other models (R² around 0.37 against 0.53). Their out of fold predictions ranged from 19 to 95 years, although nobody in the training data is younger than 42. A linear model adds up weighted feature values, so a single feature that lies 7 or 8 standard deviations away from the mean moves the prediction by decades. Trees and the RBF kernel of SVR level off far from the training data and are hardly affected. Part of the extreme values may be the perturbations that were added to the data on purpose.
+**Correlation filter:** the filter is tuned, and tuning chose not to filter. In the final pipeline it removes no feature. At a threshold of 0.95 it would remove about 45 of the 828 features, at 0.90 about 60. Removing them did not help. The filter decides which feature of a correlated pair to drop by its position in the table, not by how much it says about age, so it can throw away the more useful one. The redundancy that remains does little harm: the univariate selection keeps only 200 features anyway, PCA summarises correlated features, and Ridge and Lasso spread their weight over correlated features.
+
+Capping is only used for the linear models. A first tuning run, still without capping, showed Ridge and Lasso far behind the other models (R² around 0.37 against 0.53). Their out of fold predictions ranged from 19 to 95 years, although nobody in the training data is younger than 42. A linear model adds up weighted feature values, so a single feature that lies 7 or 8 standard deviations away from the mean moves the prediction by decades. Trees and the RBF kernel of SVR level off far from the training data and are hardly affected. Part of the extreme values may be the perturbations that were added to the data on purpose.
 
 ![Feature selection](reports/figures/feature_selection.png)
 
 ### 3. Outlier handling
 
-A quick gradient boosting model predicts the age of every training subject. Each prediction comes from a model that did not see this subject. The gap between true and predicted age is turned into a robust z score with the median absolute deviation.
+To find label outliers, every training subject first needs a prediction of its age. A small and fast model is enough for this: gradient boosting (Hist Gradient Boosting) with 100 trees and default settings. The prediction for a subject must come from a model that was trained without this subject. Otherwise the model would partly remember the subject's own age, and even a wrong age would look plausible. The training data is therefore split into 5 parts. The model is trained on 4 parts and predicts the 5th, until every subject has been predicted once. Such a prediction is called an out of fold prediction, and the term is used throughout this README.
+
+The difference between true and predicted age is then turned into a robust z score. It divides the difference by the typical size of the differences, measured with the median absolute deviation, which large outliers cannot inflate. A z score of 3 means the subject is three typical errors away from its prediction.
 
 Three ways to use the score are compared during tuning.
 
@@ -110,13 +135,13 @@ The positive weights keep the ensemble readable. Each weight shows how much the 
 
 SVR gets the largest weight (0.46), although LightGBM is the better single model. The two make different mistakes, and the ensemble profits most from combining them. Ridge, Lasso and Random Forest add the rest. The weights sum to 1.12. A sum above one stretches the predictions slightly apart again, which works against the pull towards the mean age that every single model shows.
 
-**Why no neural network.** The original course project tried neural networks (a Keras network with four layers of 512 units and smaller scikit-learn networks). Where results were recorded, they were no better than the tree models, and one diverged completely. Three reasons speak against them here. With 1212 subjects there is too little data for a network to learn more than the simpler models. On tabular features like these, boosting and kernel models are usually as good or better. And networks need many more settings tuned, which costs time without a clear gain.
+**Why no neural network:** with 1212 subjects there is too little data for a neural network to learn more than the simpler models. On tabular features like these, boosting and kernel models are usually as good or better, and a network needs many more settings tuned without a clear gain.
 
 ### 5. Hyperparameter tuning
 
 Settings are tuned with [Optuna](https://optuna.org) in two stages. Ridge and Lasso are fast, so every combination of their settings is tried. For the other stages Optuna does not try every combination. It learns from the earlier trials which regions look promising (tree structured Parzen estimator) and stops a trial early when it is clearly worse than the median of the earlier trials after the first folds. The default settings are always tried first, so every stage shows the gain over the defaults.
 
-**Stage 1, shared settings (25 trials, tested with LightGBM).** These settings then apply to every model.
+**Stage 1, shared settings (25 trials, tested with LightGBM):** these settings then apply to every model.
 
 | Setting | Values |
 |---|---|
@@ -125,7 +150,7 @@ Settings are tuned with [Optuna](https://optuna.org) in two stages. Ridge and La
 | Outlier handling | weight, drop, none |
 | Outlier threshold (drop only) | 2.5, 3.0, 3.5, 4.0 |
 
-**Stage 2, one per model.** Each model also tunes its own number of features (50 to 400).
+**Stage 2, one per model:** each model also tunes its own number of features (50 to 400).
 
 | Model | Trials | Tuned settings (range) | Fixed |
 |---|---|---|---|
@@ -141,9 +166,7 @@ A first tuning run had its best values at the upper edge for two settings, 40 PC
 
 Each trial is scored by 5 fold cross validation. The score is the R² on all held out subjects, label outliers included, the same main score as in the evaluation. Feature selection and outlier detection are fitted inside every fold. The outlier handling of stage 1 only changes how the training subjects are weighted. The held out subjects are always scored in full.
 
-**Caveat.** Tuning and evaluation use the same training data. Settings that happened to fit the tuning folds well look slightly better than they are. To soften this, tuning uses a different fold split (seed 7) than the evaluation (seed 42). A fully separate check would need nested cross validation, which would take many hours on a laptop.
-
-![Tuning progress](reports/figures/tuning_history.png)
+**Caveat:** tuning and evaluation use the same training data. Settings that happened to fit the tuning folds well look slightly better than they are. To soften this, tuning uses a different fold split (seed 7) than the evaluation (seed 42). A fully separate check would need nested cross validation, which would take many hours on a laptop.
 
 ![Effect of tuning](reports/figures/tuning_summary.png)
 
@@ -153,16 +176,14 @@ Each trial is scored by 5 fold cross validation. The score is the R² on all hel
 
 ![Capping for the linear models](reports/figures/tuning_capping.png)
 
-![Which settings matter](reports/figures/tuning_importance.png)
-
 The chosen settings are in [`reports/tuning/best_params.json`](reports/tuning/best_params.json) and every trial is listed in `reports/tuning/<stage>_trials.csv`.
 
-**What tuning found.**
+**What tuning found:**
 
-* **Shared settings.** No correlation filter, 40 PCA components and no outlier treatment in training. Together they raise LightGBM from 0.510 to 0.532 on the tuning folds.
-* **Number of features.** Every model works best with about 200 features, and this is by far the most important setting for LightGBM and Random Forest. With more features the artificial ones creep in, with fewer some real information is lost.
-* **Model settings.** Beyond the number of features, tuning changed little. LightGBM gained 0.008, SVR 0.004, Random Forest nothing. The defaults were already reasonable, and the remaining differences between trials are mostly within the noise of the folds (about ±0.03).
-* **Linear models.** Capping is the one setting that made a large difference: Ridge from 0.37 to 0.49 and Lasso from 0.37 to 0.50, both with a cap at 2 standard deviations.
+* **Shared settings:** no correlation filter, 40 PCA components and no outlier treatment in training. Together they raise LightGBM from 0.510 to 0.532 on the tuning folds.
+* **Number of features:** every model works best with about 200 features, and this is by far the most important setting for LightGBM and Random Forest. With more features the artificial ones creep in, with fewer some real information is lost.
+* **Model settings:** beyond the number of features, tuning changed little. LightGBM gained 0.008, SVR 0.004, Random Forest nothing. The defaults were already reasonable, and the remaining differences between trials are mostly within the noise of the folds (about ±0.03).
+* **Linear models:** capping is the one setting that made a large difference: Ridge from 0.37 to 0.49 and Lasso from 0.37 to 0.50, both with a cap at 2 standard deviations.
 
 ### Evaluation
 
@@ -170,9 +191,9 @@ All models are compared with 5 fold cross validation and the R² score. Feature 
 
 The main score is the R² on all held out subjects, label outliers included. Every choice in this project, from the imputation over the tuned settings to the model ranking, is based on this score.
 
-**Why the score is not higher.** The training data contains label outliers: subjects whose recorded age does not match their brain at all, for example a 93 year old whose brain looks like that of a 53 year old. No model can predict them, and a few of them cause a large part of the error. To show how much, every result is also reported without the label outliers. This second number is only an explanation of the main score. It is never used to choose anything, and it is not the expected performance of the model.
+**Why the score is not higher:** the training data contains label outliers (see Data). No model can predict them, and a few of them cause a large part of the error. To show how much, every result is also reported without the label outliers. This second number is only an explanation of the main score. It is never used to choose anything, and it is not the expected performance of the model.
 
-Both numbers come from the same out of fold predictions. Only the set of scored subjects changes. The label outliers for this comparison were flagged once and are kept fixed in [`reports/label_outliers.csv`](reports/label_outliers.csv). A subject was flagged if its age is far from the median out of fold prediction of the first model set (robust z score above 3).
+Both numbers come from the same out of fold predictions. Only the set of scored subjects changes. The label outliers for this comparison were flagged once and are kept fixed in [`reports/label_outliers.csv`](reports/label_outliers.csv). A subject was flagged if its age is far from the median out of fold prediction of several tree models (robust z score above 3), computed once before tuning.
 
 The comparison has a limit. The outliers are found by their large prediction errors, so leaving them out raises the score partly by construction. If the errors were normally distributed, a z score above 3 would flag about 0.3 % of the subjects, which is around 4 subjects. The list holds 29 subjects (2.4 %), so most of them are very likely the outliers added to the data. Some very young or very old subjects that the model simply predicts badly may still be among them.
 
@@ -211,7 +232,7 @@ Mean and standard deviation over the 5 held out folds. The full table is in [`re
 
 ![Model comparison](reports/figures/model_comparison.png)
 
-**Main findings.**
+**Main findings:**
 
 * The **stacking ensemble** is the best model with an R² of 0.567. It is 0.011 above LightGBM, the best single model. Half of the subjects are predicted within 3.4 years of their age, the mean error is 4.6 years.
 * The scores are higher than on the tuning folds (LightGBM 0.556 against 0.540), although the fold split changed. Most of the gain comes from averaging over the five MICE datasets, which the tuning did not do to save time.
@@ -221,5 +242,3 @@ Mean and standard deviation over the 5 held out folds. The full table is in [`re
 ![Predicted vs true age](reports/figures/predicted_vs_true.png)
 
 The ensemble pulls its predictions towards the average age of about 70. Its predictions range from 51 to 87 years, while the true ages range from 42 to 97. Young subjects are predicted too old and old subjects too young. This is typical for brain age models when the prediction is uncertain, and it is strongest at the edges where there are few training subjects. The largest errors at the oldest ages also include several of the label outliers, which are part of this figure.
-
-![Error by age group](reports/figures/error_by_age.png)

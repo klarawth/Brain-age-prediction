@@ -20,7 +20,13 @@ from brain_age.config import FIGURE_DIR, OUTLIER_Z_THRESHOLD, REPORT_DIR
 from brain_age.data import load_cv_predictions
 from brain_age.evaluation import flag_label_outliers, fold_scores, regression_metrics
 from brain_age.models import MODEL_NAMES
-from brain_age.plots import plot_error_by_age, plot_model_comparison, plot_predicted_vs_true, set_style
+from brain_age.plots import (
+    plot_ensemble_weights,
+    plot_error_by_age,
+    plot_model_comparison,
+    plot_predicted_vs_true,
+    set_style,
+)
 
 OUTLIER_PATH = REPORT_DIR / "label_outliers.csv"
 
@@ -97,6 +103,11 @@ def main():
     outlier_mask = df["id"].astype(int).isin(outlier_ids).to_numpy()
     plot_predicted_vs_true(y_true, y_pred, outlier_mask, MODEL_NAMES[key], FIGURE_DIR / "predicted_vs_true.png")
     plot_error_by_age(y_true, y_pred, FIGURE_DIR / "error_by_age.png")
+
+    # The ensemble weights come from step 7. Redrawing them here needs no new training.
+    weights_path = REPORT_DIR / "ensemble_weights.csv"
+    if weights_path.exists():
+        plot_ensemble_weights(pd.read_csv(weights_path), FIGURE_DIR / "ensemble_weights.png")
 
     table = (
         results.drop(columns=["fold_scores", "fold_scores_clean"])
