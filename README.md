@@ -224,7 +224,10 @@ All numbers come from step 4: 5 fold cross validation on a different fold split 
 
 Mean and standard deviation over the 5 held out folds. The full table is in [`reports/cv_results.csv`](reports/cv_results.csv).
 
-![Model comparison](reports/figures/model_comparison.png)
+<p>
+  <img src="reports/figures/model_comparison.png" alt="Model comparison" width="57%">
+  <img src="reports/figures/predicted_vs_true.png" alt="Predicted vs true age" width="41%">
+</p>
 
 **Main findings:**
 
@@ -233,6 +236,4 @@ Mean and standard deviation over the 5 held out folds. The full table is in [`re
 * The ranking of the models is the same with and without the label outliers.
 * The **29 label outliers** (2.4 % of the subjects) cause 32 % of the squared error of the ensemble. Without them its R² would be 0.673. This number is not the expected performance. It shows that a large part of the remaining error comes from a few subjects whose recorded age cannot be right.
 
-![Predicted vs true age](reports/figures/predicted_vs_true.png)
-
-The ensemble pulls its predictions towards the average age of about 70. Its predictions range from 51 to 87 years, while the true ages range from 42 to 97. Young subjects are predicted too old and old subjects too young. This is typical for brain age models when the prediction is uncertain, and it is strongest at the edges where there are few training subjects. The largest errors at the oldest ages also include several of the label outliers, which are part of this figure.
+The ensemble pulls its predictions towards the average age of about 70. Its predictions range from 51 to 87 years, while the true ages range from 42 to 97. Young subjects are predicted too old and old subjects too young. This is typical for brain age models when the prediction is uncertain, and it is strongest at the edges where there are few training subjects. The largest errors at the oldest ages also include several of the label outliers, the orange points in the right figure above.
