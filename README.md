@@ -21,8 +21,6 @@ Here $y_i$ is the true age of subject $i$, $\hat{y}_i$ the predicted age and $\b
 * **R² = 0:** the model is no better than always predicting the mean age (about 70 years here).
 * **R² below 0:** the model is worse than that.
 
-R² can be read as the share of the differences in age between people that the model explains. An R² of 0.57 means the squared errors of the model are 43 % of the squared errors of the mean guess. Because the errors are squared, a few very large errors lower R² a lot. This matters for the label outliers described below.
-
 ## Data
 
 The features come from 3D brain MRI scans. A full scan has about 200 x 200 x 200 voxels. The images were processed with FreeSurfer into 832 anatomical features per subject. Examples are cortex volume, hemisphere surface area and white and grey matter volume.
@@ -98,8 +96,6 @@ Models can differ in how many features they handle well, so each model tunes its
 
 Capping is only used for the linear models. A first tuning run, still without capping, showed Ridge and Lasso far behind the other models (R² around 0.37 against 0.53). Their out of fold predictions ranged from 19 to 95 years, although nobody in the training data is younger than 42. A linear model adds up weighted feature values, so a single feature that lies 7 or 8 standard deviations away from the mean moves the prediction by decades. Trees and the RBF kernel of SVR level off far from the training data and are hardly affected. Part of the extreme values may be the perturbations that were added to the data on purpose.
 
-![Feature selection](reports/figures/feature_selection.png)
-
 ### 3. Outlier handling
 
 To find label outliers, every training subject first needs a prediction of its age. A small and fast model is enough for this: gradient boosting (Hist Gradient Boosting) with 100 trees and default settings. The prediction for a subject must come from a model that was trained without this subject. Otherwise the model would partly remember the subject's own age, and even a wrong age would look plausible. The training data is therefore split into 5 parts. The model is trained on 4 parts and predicts the 5th, until every subject has been predicted once. Such a prediction is called an out of fold prediction, and the term is used throughout this README.
@@ -173,8 +169,6 @@ Each trial is scored by 5 fold cross validation. The score is the R² on all hel
 ![Shared settings](reports/figures/tuning_shared.png)
 
 ![Number of features per model](reports/figures/tuning_n_features.png)
-
-![Capping for the linear models](reports/figures/tuning_capping.png)
 
 The chosen settings are in [`reports/tuning/best_params.json`](reports/tuning/best_params.json) and every trial is listed in `reports/tuning/<stage>_trials.csv`.
 
