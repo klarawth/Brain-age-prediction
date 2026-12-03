@@ -1,0 +1,6 @@
+model,label,weight
+ridge,Ridge,0.0759
+lasso,Lasso,0.1342
+rf,Random Forest,0.1337
+lgbm,LightGBM,0.3184
+svr,SVR,0.4579

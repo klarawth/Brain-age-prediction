@@ -1,124 +1,105 @@
 import numpy as np
-from sklearn.ensemble import (
-    ExtraTreesRegressor,
-    GradientBoostingRegressor,
-    HistGradientBoostingRegressor,
-    RandomForestRegressor,
-    StackingRegressor,
-)
-from sklearn.linear_model import RidgeCV
+from sklearn.base import BaseEstimator, RegressorMixin
+from sklearn.ensemble import RandomForestRegressor, StackingRegressor
+from sklearn.linear_model import LassoCV, Ridge, RidgeCV
 from sklearn.model_selection import KFold
-from sklearn.pipeline import Pipeline
+from sklearn.svm import SVR
 
 from brain_age.config import N_FOLDS, SEED
-from brain_age.features import feature_steps
-from brain_age.outliers import OutlierWeightedRegressor
+from brain_age.features import ModelPipeline
+from brain_age.outliers import LabelOutlierHandler
+from brain_age.settings import model_settings, shared_settings
 
 MODEL_NAMES = {
     "ridge": "Ridge",
+    "lasso": "Lasso",
     "rf": "Random Forest",
-    "et": "Extra Trees",
-    "gb": "Gradient Boosting",
-    "hgb": "Hist Gradient Boosting",
-    "xgb": "XGBoost",
     "lgbm": "LightGBM",
-    "catboost": "CatBoost",
+    "svr": "SVR",
     "stack": "Stacking Ensemble",
 }
 
-BASELINE_MODELS = ("ridge",)
+ENSEMBLE_MODELS = ("ridge", "lasso", "rf", "lgbm", "svr")
 
 
-def _gradient_boosting_libraries(seed):
-    """Optional boosting libraries with hyperparameters tuned by Optuna on 5 fold CV."""
-    models = {}
-    try:
-        from xgboost import XGBRegressor
+class GammaScaledSVR(RegressorMixin, BaseEstimator):
+    """Support vector regression with an RBF kernel.
 
-        models["xgb"] = XGBRegressor(
-            n_estimators=1228,
-            max_depth=4,
-            learning_rate=0.017,
-            subsample=0.63,
-            colsample_bytree=0.91,
-            reg_alpha=18.4,
-            reg_lambda=0.1,
-            random_state=seed,
-            n_jobs=-1,
-        )
-    except ImportError:
-        pass
-    try:
+    The kernel reach is set relative to the scikit-learn default ("scale"). A gamma_factor of 1 is
+    the default, smaller values give smoother functions, larger values more local ones. The inputs
+    are standardised by the pipeline, so the default equals 1 / number of features.
+    """
+
+    def __init__(self, C=30.0, epsilon=1.0, gamma_factor=1.0):
+        self.C = C
+        self.epsilon = epsilon
+        self.gamma_factor = gamma_factor
+
+    def fit(self, X, y, sample_weight=None):
+        X = np.asarray(X)
+        gamma = self.gamma_factor / (X.shape[1] * X.var())
+        self.svr_ = SVR(kernel="rbf", C=self.C, epsilon=self.epsilon, gamma=gamma)
+        self.svr_.fit(X, y, sample_weight=sample_weight)
+        return self
+
+    def predict(self, X):
+        return self.svr_.predict(np.asarray(X))
+
+
+def make_model(key, params, seed=SEED):
+    """The bare model of one key with the given parameters."""
+    if key == "ridge":
+        return RidgeCV(alphas=np.logspace(-2, 4, 20))
+    if key == "lasso":
+        # eps=1e-2 stops the penalty path before it gets so weak that the solver no longer converges
+        return LassoCV(alphas=50, eps=1e-2, cv=5, max_iter=20000, random_state=seed, n_jobs=-1)
+    if key == "rf":
+        return RandomForestRegressor(n_estimators=500, random_state=seed, n_jobs=-1, **params)
+    if key == "lgbm":
         from lightgbm import LGBMRegressor
 
-        models["lgbm"] = LGBMRegressor(
-            n_estimators=791,
-            max_depth=4,
-            learning_rate=0.046,
-            num_leaves=136,
-            subsample=0.86,
-            colsample_bytree=0.74,
-            reg_alpha=5.57,
-            reg_lambda=9.27,
-            random_state=seed,
-            n_jobs=-1,
-            verbose=-1,
-        )
-    except ImportError:
-        pass
-    try:
-        from catboost import CatBoostRegressor
-
-        models["catboost"] = CatBoostRegressor(
-            iterations=308,
-            depth=4,
-            learning_rate=0.087,
-            l2_leaf_reg=1.94,
-            random_seed=seed,
-            verbose=0,
-            allow_writing_files=False,
-        )
-    except ImportError:
-        pass
-    return models
+        return LGBMRegressor(max_depth=-1, subsample_freq=1, random_state=seed, n_jobs=-1, verbose=-1, **params)
+    if key == "svr":
+        return GammaScaledSVR(**params)
+    raise ValueError(f"Unknown model: {key}")
 
 
-def base_models(seed=SEED):
-    models = {
-        "ridge": RidgeCV(alphas=np.logspace(-2, 3, 20)),
-        "rf": RandomForestRegressor(
-            n_estimators=300, max_depth=15, min_samples_split=5, min_samples_leaf=2, random_state=seed, n_jobs=-1
-        ),
-        "et": ExtraTreesRegressor(
-            n_estimators=300, max_depth=15, min_samples_split=5, min_samples_leaf=2, random_state=seed, n_jobs=-1
-        ),
-        "gb": GradientBoostingRegressor(
-            n_estimators=200, max_depth=5, learning_rate=0.1, subsample=0.8, random_state=seed
-        ),
-        "hgb": HistGradientBoostingRegressor(
-            max_iter=500, max_depth=6, learning_rate=0.05, l2_regularization=1.0, min_samples_leaf=20, random_state=seed
-        ),
-    }
-    models.update(_gradient_boosting_libraries(seed))
-    return models
+def model_pipeline(key, n_features=None, params=None, shared=None, seed=SEED):
+    """Feature selection and model of one key. Missing settings come from the tuned or default values."""
+    default_n, default_params = model_settings(key)
+    shared = shared_settings() if shared is None else shared
+    params = dict(default_params if params is None else params)
+    clip_z = params.pop("clip_z", None)
+    return ModelPipeline(
+        model=make_model(key, params, seed),
+        n_features=default_n if n_features is None else n_features,
+        correlation_threshold=shared["correlation_threshold"],
+        n_pca_components=shared["n_pca_components"],
+        clip_z=clip_z,
+    )
 
 
 def stacking_ensemble(seed=SEED):
-    """Stacks every non baseline model with a ridge meta learner."""
-    estimators = [(name, model) for name, model in base_models(seed).items() if name not in BASELINE_MODELS]
+    """Stacks all models. Each keeps its own feature selection.
+
+    A ridge regression with positive weights combines the predictions, so each weight shows how much
+    the ensemble relies on that model.
+    """
     return StackingRegressor(
-        estimators=estimators,
-        final_estimator=RidgeCV(alphas=[0.1, 1.0, 10.0, 100.0]),
+        estimators=[(key, model_pipeline(key, seed=seed)) for key in ENSEMBLE_MODELS],
+        final_estimator=Ridge(alpha=1.0, positive=True),
         cv=KFold(n_splits=N_FOLDS, shuffle=True, random_state=seed),
     )
 
 
+def build_pipeline(key, seed=SEED):
+    """Outlier handling around the model pipeline or the stacking ensemble."""
+    shared = shared_settings()
+    estimator = stacking_ensemble(seed) if key == "stack" else model_pipeline(key, shared=shared, seed=seed)
+    return LabelOutlierHandler(
+        estimator, mode=shared["outlier_mode"], z_threshold=shared["outlier_z_threshold"], random_state=seed
+    )
+
+
 def all_models(seed=SEED):
-    models = base_models(seed)
-    models["stack"] = stacking_ensemble(seed)
-    return models
-
-
-def build_pipeline(model):
-    """Feature pipeline followed by the outlier weighted regressor."""
-    return Pipeline(feature_steps() + [("model", OutlierWeightedRegressor(model))])
+    return {key: build_pipeline(key, seed) for key in MODEL_NAMES}

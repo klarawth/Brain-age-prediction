@@ -1,0 +1,6 @@
+,label,r2_mean,r2_std,r2_clean_mean,r2_clean_std,mae_clean
+mean,Mean,0.5036,0.0324,0.6127,0.0159,4.5285
+median,Median,0.5059,0.0417,0.6117,0.0173,4.5367
+knn,k nearest neighbours,0.5011,0.0274,0.6128,0.0192,4.5942
+iterative,Iterative (Extra Trees),0.4911,0.0227,0.6116,0.0199,4.5935
+mice,"MICE (linear, 5 datasets)",0.5122,0.0296,0.6304,0.018,4.4831
