@@ -23,26 +23,26 @@ Here $y_i$ is the true age of subject $i$, $\hat{y}_i$ the predicted age and $\b
 
 ## Data
 
-The features come from 3D brain MRI scans. A full scan has about 200 x 200 x 200 voxels. The images were processed with FreeSurfer into 832 anatomical features per subject. Examples are cortex volume, hemisphere surface area and white and grey matter volume.
+The features come from 3D brain MRI scans. A full scan has about 200 x 200 x 200 voxels. The images were processed with FreeSurfer into anatomical features such as cortex volume, hemisphere surface area and white and grey matter volume. Together with the artificial features described below, every subject has 832 features.
 
 | File | Content |
 |---|---|
 | `X_train.csv` | 832 features for 1212 training subjects |
 | `y_train.csv` | Age of each training subject |
 | `X_test.csv` | 832 features for 776 test subjects |
-| `sample.csv` | Submission format |
+| `sample.csv` | Format of the test predictions |
 
 Training ages range from 42 to 97 years with a median of 70.
 
-The data was modified on purpose in three ways.
+The data was modified on purpose in three ways before it was handed out.
 
-* **Missing values:** about 7.6 % of all entries are empty.
+* **Irrelevant features:** artificial features were added to the FreeSurfer features. They carry no information about age and have to be found and left out.
 * **Outliers:** some subjects in the training set are outliers.
-* **Irrelevant features:** artificial features were added that carry no information about age.
+* **Missing values:** entries were deleted in the training and the test set. About 7.6 % of all entries are empty.
 
 In this project the outliers are called **label outliers**. The label is the value the model has to predict, here the age. A label outlier is a subject whose recorded age does not fit their brain at all, for example a 93 year old whose brain features look like those of a typical 53 year old. The brain features themselves do not stand out, only the age attached to them is implausible. No model can predict such ages, because nothing in the features points to them.
 
-The data comes from the Kaggle competition of the Advanced Machine Learning course at ETH Zurich (autumn 2025). The files belong in `data/raw/`. The task description is in [`docs/task_description.pdf`](docs/task_description.pdf).
+The files belong in `data/raw/`.
 
 ## Approach
 
