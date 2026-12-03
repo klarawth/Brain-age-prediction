@@ -1,5 +1,20 @@
 # Brain Age Prediction from MRI Features
 
+## Contents
+
+- [Goal](#goal)
+  - [The score: coefficient of determination R²](#the-score-coefficient-of-determination-r)
+- [Data](#data)
+- [Approach](#approach)
+  - [1. Missing values](#1-missing-values)
+  - [2. Feature selection](#2-feature-selection)
+  - [3. Outlier handling](#3-outlier-handling)
+  - [4. Models](#4-models)
+  - [5. Hyperparameter tuning](#5-hyperparameter-tuning)
+  - [Evaluation](#evaluation)
+- [How to run](#how-to-run)
+- [Results](#results)
+
 ## Goal
 
 The brain changes as we age. Grey matter volume shrinks and the cortex gets thinner. People do not age at the same rate, though. A brain that looks older than the person's actual age can be an early sign of neurodegenerative disease such as Alzheimer's or Parkinson's.
