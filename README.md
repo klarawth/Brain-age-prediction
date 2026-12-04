@@ -52,10 +52,27 @@ Training ages range from 42 to 97 years with a median of 70.
 The data was modified on purpose in three ways before it was handed out.
 
 * **Irrelevant features:** artificial features were added to the FreeSurfer features. They carry no information about age and have to be found and left out.
-* **Outliers:** some subjects in the training set are outliers.
+* **Outliers:** some subjects (whole rows) in the training set are outliers.
 * **Missing values:** entries were deleted in the training and the test set. About 7.6 % of all entries are empty.
 
-In this project the outliers are called **label outliers**. The label is the value the model has to predict, here the age. A label outlier is a subject whose recorded age does not fit their brain at all, for example a 93 year old whose brain features look like those of a typical 53 year old. The brain features themselves do not stand out, only the age attached to them is implausible. No model can predict such ages, because nothing in the features points to them.
+The slides in this README are excerpts from the task description that came with the data.
+
+<img src="docs/task/slide_16_data_modifications.png" alt="Slide: the data was modified in three ways" width="620">
+
+*Task description, slide 16.*
+
+**Outliers in more detail:** the task description speaks of outlier samples in the training set. Whole subjects (rows) are outliers, not single unusual values within a feature. It does not say how they were made. In this data they show up as subjects whose recorded age does not fit their brain at all, for example a 93 year old whose brain features look like those of a typical 53 year old.
+
+Two checks suggest that these ages were changed on purpose, rather than belonging to unusual but genuine people.
+
+* **Too many and too far off:** if the prediction errors of the final ensemble were normally distributed, about 3 of the 1212 subjects would lie more than three typical errors (about 15 years) away from their prediction. 39 do, and 5 lie more than six typical errors away, up to 42 years.
+* **The brains look normal:** a search for unusual feature values (Isolation Forest, local outlier factor, number of extreme values, share of missing values) does not single out these subjects. Only 4 of the 29 flagged subjects are among the 29 most unusual rows.
+
+This cannot be proven without the original data. The subjects with the largest errors are almost certainly altered. For borderline cases, errors of 15 to 20 years at the very young or very old end, a genuine but hard case is also possible.
+
+In this project they are called **label outliers**. The label is the value the model has to predict, here the age. The brain features of these subjects do not stand out, only the age attached to them is implausible. No model can predict such ages, because nothing in the features points to them.
+
+**Why the model should not predict them well:** the outliers were added on purpose, so predicting their recorded age would mean learning the error. The task asks for a model that is robust against them (slide 18 below), one that the outliers do not pull away from the real relation between brain and age. A large error on these subjects is therefore expected, as long as the other subjects are predicted well.
 
 The files belong in `data/raw/`.
 
@@ -64,6 +81,10 @@ The files belong in `data/raw/`.
 The pipeline has five parts. The first four each answer one of the problems in the data. The fifth tunes the settings.
 
 ### 1. Missing values
+
+<img src="docs/task/slide_17_missing_values.png" alt="Slide: filling missing values" width="620">
+
+*Task description, slide 17.*
 
 Step 2 compares five strategies with the same pipeline and a fixed reference model (Hist Gradient Boosting with default settings). Only the imputation changes. The imputer only sees the training features and never the age.
 
@@ -91,7 +112,11 @@ The four single imputations end up almost level. MICE scores best, but only by 0
 
 ### 2. Feature selection
 
-Every model runs through the same filters and then picks its own number of features.
+<img src="docs/task/slide_19_feature_selection.png" alt="Slide: feature selection" width="620">
+
+*Task description, slide 19.*
+
+The task asks to separate the useful features from irrelevant and redundant ones. Every model runs through the same filters and then picks its own number of features.
 
 | Step | Method | Purpose |
 |---|---|---|
@@ -112,6 +137,12 @@ Models can differ in how many features they handle well, so each model tunes its
 Capping is only used for the linear models. A first tuning run, still without capping, showed Ridge and Lasso far behind the other models (R² around 0.37 against 0.53). Their out of fold predictions ranged from 19 to 95 years, although nobody in the training data is younger than 42. A linear model adds up weighted feature values, so a single feature that lies 7 or 8 standard deviations away from the mean moves the prediction by decades. Trees and the RBF kernel of SVR level off far from the training data and are hardly affected. Part of the extreme values may be the perturbations that were added to the data on purpose.
 
 ### 3. Outlier handling
+
+<img src="docs/task/slide_18_outlier_detection.png" alt="Slide: outlier detection" width="620">
+
+*Task description, slide 18.*
+
+The task asks for a model that classifies every training subject as outlier or not, and names removing the outliers as a solution. The detection below does the classification: every subject with a robust z score above the threshold is flagged. Removing the flagged subjects is one of the three options compared during tuning.
 
 To find label outliers, every training subject first needs a prediction of its age. A small and fast model is enough for this: gradient boosting (Hist Gradient Boosting) with 100 trees and default settings. The prediction for a subject must come from a model that was trained without this subject. Otherwise the model would partly remember the subject's own age, and even a wrong age would look plausible. The training data is therefore split into 5 parts. The model is trained on 4 parts and predicts the 5th, until every subject has been predicted once. Such a prediction is called an out of fold prediction, and the term is used throughout this README.
 
@@ -200,7 +231,7 @@ All models are compared with 5 fold cross validation and the R² score. Feature 
 
 The main score is the R² on all held out subjects, label outliers included. Every choice in this project, from the imputation over the tuned settings to the model ranking, is based on this score.
 
-**Why the score is not higher:** the training data contains label outliers (see Data). No model can predict them, and a few of them cause a large part of the error. To show how much, every result is also reported without the label outliers. This second number is only an explanation of the main score. It is never used to choose anything, and it is not the expected performance of the model.
+**Why the score is not higher:** the training data contains outliers that were added on purpose (slides 16 and 18, see Data). No model can predict them, and a few of them cause a large part of the error. To show how much, every result is also reported without the label outliers. This second number shows how well the model does on subjects that were not altered. It is never used to choose anything. The main score keeps all subjects, because it is not certain which subjects exactly are the altered ones.
 
 Both numbers come from the same out of fold predictions. Only the set of scored subjects changes. The label outliers for this comparison were flagged once and are kept fixed in [`reports/label_outliers.csv`](reports/label_outliers.csv). A subject was flagged if its age is far from the median out of fold prediction of several tree models (robust z score above 3), computed once before tuning.
 
@@ -249,6 +280,6 @@ Mean and standard deviation over the 5 held out folds. The full table is in [`re
 * The **stacking ensemble** is the best model with an R² of 0.567. It is 0.011 above LightGBM, the best single model. Half of the subjects are predicted within 3.4 years of their age, the mean error is 4.6 years.
 * The scores are higher than on the tuning folds (LightGBM 0.556 against 0.540), although the fold split changed. Most of the gain comes from averaging over the five MICE datasets, which the tuning did not do to save time.
 * The ranking of the models is the same with and without the label outliers.
-* The **29 label outliers** (2.4 % of the subjects) cause 32 % of the squared error of the ensemble. Without them its R² would be 0.673. This number is not the expected performance. It shows that a large part of the remaining error comes from a few subjects whose recorded age cannot be right.
+* The **29 label outliers** (2.4 % of the subjects) cause 32 % of the squared error of the ensemble. Without them its R² would be 0.673. A large part of the remaining error therefore comes from a few subjects whose recorded age cannot be right. This is what the task intends: the outliers were added on purpose, and a robust model should not follow them.
 
 The ensemble pulls its predictions towards the average age of about 70. Its predictions range from 51 to 87 years, while the true ages range from 42 to 97. Young subjects are predicted too old and old subjects too young. This is typical for brain age models when the prediction is uncertain, and it is strongest at the edges where there are few training subjects. The largest errors at the oldest ages also include several of the label outliers, the orange points in the right figure above.
