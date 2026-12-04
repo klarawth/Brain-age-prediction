@@ -134,7 +134,7 @@ def plot_predicted_vs_true(y_true, y_pred, outlier_mask, model_label, path):
     ax.set_xlabel("True age")
     ax.set_ylabel("Predicted age (out of fold)")
     ax.set_title(f"{model_label} predictions", pad=8)
-    _subtitle(ax, "Each point is predicted by a model that never saw it.\nOrange points are the flagged label outliers.")
+    _subtitle(ax, "Orange points are the flagged label outliers.")
     ax.legend(loc="upper left")
     _save(fig, path)
     plt.close(fig)

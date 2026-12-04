@@ -14,6 +14,7 @@
   - [Evaluation](#evaluation)
 - [How to run](#how-to-run)
 - [Results](#results)
+- [References](#references)
 
 ## Goal
 
@@ -65,7 +66,7 @@ The files belong in `data/raw/`.
 
 ## Approach
 
-The pipeline has five parts. The first four each answer one of the problems in the data. The fifth tunes the settings.
+The pipeline has five parts. The first three each answer one of the problems in the data. The last two choose the models and tune their settings.
 
 ### 1. Missing values
 
@@ -81,7 +82,7 @@ Step 2 compares five strategies with the same pipeline and a fixed reference mod
 | Median | Median of the feature |
 | k nearest neighbours | Average of the 7 most similar subjects, on standardised features |
 | Iterative (Extra Trees) | Predicted from the other features with small tree models, ten rounds, one filled dataset |
-| MICE | Multivariate imputation by chained equations ([Azur et al., 2011](https://doi.org/10.1002/mpr.329)), see below |
+| MICE | Multivariate imputation by chained equations [[1]](#references), see below |
 
 MICE follows the same round based idea as the iterative imputer, with two differences. First, each feature is predicted with a linear model (Bayesian ridge) from its 100 most correlated features. Second, MICE does not fill in the single most likely value. The linear model also knows how far off its predictions typically are. MICE adds a random deviation of that typical size to each filled value. If the model predicts 5.0 for a missing value and is usually off by about 0.3, the filled value might be 4.8 in one run and 5.3 in the next. The filled values therefore vary as much as real measurements would, instead of all sitting exactly on the prediction. Five runs with different random seeds give five slightly different datasets. The model is trained on each of them and the five predictions are averaged. The spread between the datasets reflects how uncertain the filled values are. Features are standardised before imputation, and filled values are kept inside the observed range of each feature.
 
@@ -269,4 +270,10 @@ Mean and standard deviation over the 5 held out folds. The full table is in [`re
 * The ranking of the models is the same with and without the label outliers.
 * The **29 label outliers** (2.4 % of the subjects) cause 32 % of the squared error of the ensemble. Without them its R² would be 0.673. The data therefore suggests that a large part of the remaining error comes from a few subjects whose recorded age does not fit their brain.
 
-The ensemble pulls its predictions towards the average age of about 70. Its predictions range from 51 to 87 years, while the true ages range from 42 to 97. Young subjects are predicted too old and old subjects too young. This is typical for brain age models when the prediction is uncertain, and it is strongest at the edges where there are few training subjects. The largest errors at the oldest ages also include several of the label outliers, the orange points in the right figure above.
+The ensemble's predictions range from 51 to 87 years, while the true ages range from 42 to 97. It appears that young subjects are predicted too old and old subjects too young, a typical bias that is also described in [[2]](#references). This suggests that the features explain the age only in part: the model is biased towards the average, most strongly at the edges where there are few training subjects. Part of the reason might lie in the data. All features come from one kind of measurement, a structural MRI scan. Niu et al. [[2]](#references) showed that brain age prediction can be improved when multimodal brain imaging data from MRI, DTI and rs-fMRI scans is used. The largest errors at the oldest ages also include several of the label outliers, the orange points in the right figure above.
+
+## References
+
+[1] M. J. Azur, E. A. Stuart, C. Frangakis, and P. J. Leaf, "Multiple imputation by chained equations: What is it and how does it work?," *Int. J. Methods Psychiatr. Res.*, vol. 20, no. 1, pp. 40–49, Mar. 2011, doi: [10.1002/mpr.329](https://doi.org/10.1002/mpr.329).
+
+[2] X. Niu, F. Zhang, J. Kounios, and H. Liang, "Improved prediction of brain age using multimodal neuroimaging data," *Hum. Brain Mapp.*, vol. 41, no. 6, pp. 1626–1643, Apr. 2020, doi: [10.1002/hbm.24899](https://doi.org/10.1002/hbm.24899).
